@@ -7,6 +7,7 @@
     "cancel:booking": "tsx scripts/cancel-booking.ts",
     "test:prep": "tsx scripts/test-prep.ts",
     "test:reports": "tsx scripts/test-reports.ts",
+    "test:service-date": "tsx scripts/test-service-date.ts",
     "dev": "next dev -p 3001",
     "build": "prisma generate && next build",
     "start": "next start -p 3001",
