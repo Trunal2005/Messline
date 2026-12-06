@@ -90,6 +90,7 @@ export default async function KitchenBookingsPage() {
             },
             include: {
               user: { select: { name: true, email: true } },
+              corrections: { orderBy: { createdAt: "desc" }, take: 20, include: { actor: { select: { name: true } } } },
             },
             orderBy: { createdAt: "asc" },
           },
@@ -148,6 +149,8 @@ export default async function KitchenBookingsPage() {
           id: b.id,
           count: b.count,
           status: b.status,
+          attendanceVersion: b.attendanceVersion,
+          corrections: b.corrections.map(entry => ({ id: entry.id, fromStatus: entry.fromStatus, toStatus: entry.toStatus, reason: entry.reason, actorName: entry.actor.name, createdAt: entry.createdAt.toISOString() })),
           userName: b.user.name,
           userEmail: b.user.email,
           dishName: offering.menuItem.name,

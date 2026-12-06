@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { clearSession, getCurrentUser } from "@/lib/auth";
+import { CorrectionError } from "@/lib/attendance-corrections";
 import { bookPlates } from "@/lib/booking";
 import {
   AttendanceError,
+  correctAttendance,
   bulkMarkNoShow,
   markNoShow,
   markServed,
@@ -114,5 +116,18 @@ export async function reconcileServiceAction(
       return { ok: false, error: err.message };
     }
     return { ok: false, error: "Reconciliation failed. Please try again." };
+  }
+}
+
+export async function correctAttendanceAction(input: unknown): Promise<AttendanceActionResult> {
+  try {
+    await correctAttendance(input);
+    revalidatePath("/kitchen/bookings");
+    revalidatePath("/bookings");
+    revalidatePath("/kitchen/reports");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof AttendanceError || error instanceof CorrectionError) return { ok: false, error: error.message };
+    return { ok: false, error: "Correction failed. Refresh and review before retrying." };
   }
 }

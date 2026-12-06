@@ -157,3 +157,11 @@ export async function bulkMarkNoShow(serviceId: string): Promise<number> {
 
   return updatedCount;
 }
+
+/** Kitchen-only correction with an immutable audit receipt. */
+export async function correctAttendance(input: unknown) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== Role.KITCHEN) throw new AttendanceError("Unauthorized");
+  const { applyAttendanceCorrection } = await import("./attendance-corrections");
+  return applyAttendanceCorrection(prisma, user.id, input);
+}
