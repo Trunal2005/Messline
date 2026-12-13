@@ -36,20 +36,40 @@ export async function bookPlates(
 
   try {
     const booking = await prisma.$transaction(async (tx) => {
-      await lockRebateStudent(tx,userId);
-      const dates=await tx.offering.findUnique({where:{id:offeringId},select:{service:{select:{serviceDate:true}}}});
-      if(dates && await tx.absenceRebate.findFirst({where:{studentId:userId,status:{in:["PENDING","APPROVED","SETTLED"]},startDate:{lte:dates.service.serviceDate},endDate:{gte:dates.service.serviceDate}}}))throw new BookingError("ABSENCE_ACTIVE");
+      // Acquire the per-student rebate lock before reading absence rebates so
+      // concurrent rebate requests and meal bookings serialize cleanly.
+      await lockRebateStudent(tx, userId);
+
       // 1. The offering must exist, its service must be published,
       //    and the cutoff must not have passed.
       const offering = await tx.offering.findUnique({
         where: { id: offeringId },
-        select: { service: { select: { published: true, cutoffAt: true } } },
+        select: {
+          service: {
+            select: {
+              published: true,
+              cutoffAt: true,
+              serviceDate: true,
+            },
+          },
+        },
       });
       if (!offering) throw new BookingError("NOT_FOUND");
       if (!offering.service.published) throw new BookingError("NOT_PUBLISHED");
       if (new Date() >= offering.service.cutoffAt) {
         throw new BookingError("CUTOFF_PASSED");
       }
+
+      const activeRebate = await tx.absenceRebate.findFirst({
+        where: {
+          studentId: userId,
+          status: { in: ["PENDING", "APPROVED", "SETTLED"] },
+          startDate: { lte: offering.service.serviceDate },
+          endDate: { gte: offering.service.serviceDate },
+        },
+        select: { id: true },
+      });
+      if (activeRebate) throw new BookingError("ABSENCE_ACTIVE");
 
       // 2. The conditional update from docs/rules.md:
       //    UPDATE "Offering" SET "quantityLeft" = "quantityLeft" - $count

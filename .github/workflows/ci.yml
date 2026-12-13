@@ -23,6 +23,8 @@ jobs:
         run: npm run test:service-date
       - name: Prep service-date regression checks
         run: npm run test:prep
+      - name: Absence rebate unit checks
+        run: npm run test:rebates
       - run: npx prisma validate
       - run: npm run lint
       - name: Production build

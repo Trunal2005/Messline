@@ -17,6 +17,11 @@ function calendarDate(offsetDays: number) {
 }
 
 async function main() {
+  // RebateLedger and RebateAudit have BEFORE DELETE immutability triggers;
+  // TRUNCATE resets them during seed without firing row-level triggers.
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "RebateAudit", "RebateLedger" CASCADE`);
+  await prisma.absenceRebate.deleteMany();
+  await prisma.rebatePolicy.deleteMany();
   await prisma.review.deleteMany();
   await prisma.complaint.deleteMany();
   await prisma.booking.deleteMany();
