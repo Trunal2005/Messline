@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Meal, Role } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { createService, parseCreateServiceFormData } from "@/lib/service";
 import {
-  batchCreateMeals,
   getWeeklyPlannerData,
   publishWeekServices,
 } from "@/lib/weekly";
@@ -59,37 +60,23 @@ async function quickCreateMealAction(formData: FormData) {
     redirect("/");
   }
 
-  const date = String(formData.get("date") ?? "");
-  const meal = formData.get("meal") as Meal;
-  const cutoff = String(formData.get("cutoff") ?? "");
   const weekOffset = String(formData.get("week") ?? "0");
-
-  const offerings: { menuItemId: string; count: number }[] = [];
-  formData.forEach((value, key) => {
-    if (key.startsWith("dish_")) {
-      const itemId = key.replace("dish_", "");
-      const count = Number(value);
-      if (count > 0) {
-        offerings.push({ menuItemId: itemId, count });
-      }
-    }
+  const activeMenuItems = await prisma.menuItem.findMany({
+    where: { active: true },
+    select: { id: true },
   });
 
-  if (offerings.length === 0) {
-    redirect(`/kitchen/weekly?week=${weekOffset}&error=no_dishes`);
+  const parsed = parseCreateServiceFormData(
+    formData,
+    activeMenuItems.map((item) => item.id),
+  );
+  if (!parsed.success) {
+    redirect(`/kitchen/weekly?week=${weekOffset}&error=${parsed.errorCode}`);
   }
 
-  try {
-    await batchCreateMeals([
-      {
-        meal,
-        serviceDate: date,
-        cutoffAt: cutoff,
-        offerings,
-      },
-    ]);
-  } catch {
-    redirect(`/kitchen/weekly?week=${weekOffset}&error=failed`);
+  const result = await createService(parsed.data);
+  if (!result.ok) {
+    redirect(`/kitchen/weekly?week=${weekOffset}&error=${result.errorCode}`);
   }
 
   revalidatePath("/kitchen/weekly");
@@ -183,7 +170,15 @@ export default async function WeeklyPlannerPage({
       )}
       {searchParams.error && (
         <div role="status" className="mt-6 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          Could not schedule service. Please check plate counts and future cutoff requirements.
+          {searchParams.error === "duplicate"
+            ? "A service already exists for this meal and date, so it was skipped."
+            : searchParams.error === "cutoff_past"
+            ? "Cutoff time must be in the future."
+            : searchParams.error === "no_dishes"
+            ? "Please enter a plate count for at least one dish."
+            : searchParams.error === "invalid_count"
+            ? "Plate counts must be positive whole numbers."
+            : "Could not schedule service. Please check plate counts and future cutoff requirements."}
         </div>
       )}
 
@@ -285,9 +280,9 @@ export default async function WeeklyPlannerPage({
                                     <span className="truncate pr-2">{item.name}</span>
                                     <input
                                       type="number"
-                                      name={`dish_${item.id}`}
+                                      name={`count_${item.id}`}
                                       placeholder="0"
-                                      min="0"
+                                      min="1"
                                       className="w-16 rounded border border-neutral-300 px-1.5 py-0.5 text-right text-xs"
                                     />
                                   </div>

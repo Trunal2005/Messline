@@ -1,6 +1,6 @@
 import { Meal } from "@prisma/client";
 import { prisma } from "./db";
-import { parseCutoffAsIST } from "./service";
+import { getISTServiceDate } from "./service-date";
 
 export type PlannerOffering = {
   id: string;
@@ -40,25 +40,23 @@ function formatIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-export function getMondayOfWeek(offsetWeeks: number = 0): Date {
-  const now = new Date();
-  const utcNow = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-  const dayOfWeek = utcNow.getUTCDay();
+export function getMondayOfWeek(offsetWeeks: number = 0, now: Date = new Date()): Date {
+  const todayIst = getISTServiceDate(now);
+  const dayOfWeek = todayIst.getUTCDay();
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(utcNow.getTime() + diffToMonday * 86400000);
-  monday.setUTCDate(monday.getUTCDate() + offsetWeeks * 7);
-  return monday;
+  return new Date(todayIst.getTime() + (diffToMonday + offsetWeeks * 7) * 86400000);
 }
 
 export async function getWeeklyPlannerData(offsetWeeks: number = 0) {
-  const monday = getMondayOfWeek(offsetWeeks);
+  const now = new Date();
+  const todayIst = getISTServiceDate(now);
+  const monday = getMondayOfWeek(offsetWeeks, now);
   const sunday = new Date(monday.getTime() + 6 * 86400000);
 
   const startUtc = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate(), 0, 0, 0));
   const endUtc = new Date(Date.UTC(sunday.getUTCFullYear(), sunday.getUTCMonth(), sunday.getUTCDate(), 23, 59, 59));
 
-  const now = new Date();
-  const todayIso = formatIsoDate(now);
+  const todayIso = formatIsoDate(todayIst);
 
   const [services, activeMenuItems] = await Promise.all([
     prisma.service.findMany({
@@ -98,7 +96,7 @@ export async function getWeeklyPlannerData(offsetWeeks: number = 0) {
     const currentDay = new Date(monday.getTime() + i * 86400000);
     const dateString = formatIsoDate(currentDay);
     const isToday = dateString === todayIso;
-    const isPast = currentDay.getTime() < new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).getTime();
+    const isPast = currentDay.getTime() < todayIst.getTime();
 
     const slots: Record<Meal, PlannerSlot> = {
       [Meal.BREAKFAST]: { meal: Meal.BREAKFAST, service: null },
@@ -171,53 +169,4 @@ export async function publishWeekServices(serviceIds: string[]) {
     data: { published: true },
   });
   return { count: result.count };
-}
-
-export type BatchCreateMealInput = {
-  meal: Meal;
-  serviceDate: string; // YYYY-MM-DD
-  cutoffAt: string; // YYYY-MM-DDTHH:mm
-  offerings: { menuItemId: string; count: number }[];
-};
-
-export async function batchCreateMeals(meals: BatchCreateMealInput[]) {
-  if (meals.length === 0) return { ok: true, createdCount: 0 };
-
-  return prisma.$transaction(async (tx) => {
-    let createdCount = 0;
-    for (const m of meals) {
-      const dateUtc = new Date(`${m.serviceDate}T00:00:00.000Z`);
-      const cutoffDate = parseCutoffAsIST(m.cutoffAt);
-
-      if (cutoffDate.getTime() <= Date.now()) {
-        throw new Error(`Cutoff for ${m.meal} on ${m.serviceDate} must be in the future.`);
-      }
-
-      const existing = await tx.service.findUnique({
-        where: { meal_serviceDate: { meal: m.meal, serviceDate: dateUtc } },
-      });
-
-      if (existing) {
-        continue; // Skip existing to prevent crashing batch
-      }
-
-      await tx.service.create({
-        data: {
-          meal: m.meal,
-          serviceDate: dateUtc,
-          cutoffAt: cutoffDate,
-          published: false,
-          offerings: {
-            create: m.offerings.map((o) => ({
-              menuItemId: o.menuItemId,
-              quantityTotal: o.count,
-              quantityLeft: o.count,
-            })),
-          },
-        },
-      });
-      createdCount++;
-    }
-    return { ok: true, createdCount };
-  });
 }
