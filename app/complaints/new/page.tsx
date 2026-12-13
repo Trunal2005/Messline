@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { getISTServiceDate } from "@/lib/service-date";
 
 export const dynamic = "force-dynamic";
 
@@ -13,10 +14,7 @@ export const metadata: Metadata = {
 };
 
 function calendarDate(offsetDays: number) {
-  const now = new Date();
-  return new Date(
-    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays),
-  );
+  return getISTServiceDate(new Date(), offsetDays);
 }
 
 function dayLabel(d: Date) {
@@ -130,13 +128,13 @@ export default async function NewComplaintPage({
       </p>
 
       {searchParams.error === "invalid_body" && (
-        <p role="alert" className="mt-4 text-sm text-red-700">
+        <p role="alert" className="mt-4 rounded border-red-200 bg-red-50 p-3 text-sm text-red-700">
           Complaint body must be between 10 and 1000 characters.
         </p>
       )}
 
       {searchParams.error === "invalid_offering" && (
-        <p role="alert" className="mt-4 text-sm text-red-700">
+        <p role="alert" className="mt-4 rounded border-red-200 bg-red-50 p-3 text-sm text-red-700">
           The selected dish is not eligible for complaints.
         </p>
       )}
