@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { BookingStatus } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { cancelBooking, CancelBookingError } from "@/lib/booking";
+import { getBookingToken } from "@/lib/attendance";
 import { prisma } from "@/lib/db";
+import { getISTServiceDate } from "@/lib/service-date";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +14,8 @@ export const metadata: Metadata = {
   title: "My bookings | Messline",
 };
 
-// serviceDate is stored as midnight UTC of the local day (same as calendarDate in prisma/seed.ts)
 function calendarDate(offsetDays: number) {
-  const now = new Date();
-  return new Date(
-    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays),
-  );
+  return getISTServiceDate(new Date(), offsetDays);
 }
 
 function dayLabel(d: Date) {
@@ -154,7 +152,15 @@ export default async function BookingsPage({
         ))}
 
       {bookings.length === 0 ? (
-        <p className="mt-6 text-sm">No bookings yet.</p>
+        <div className="mt-6 rounded-lg border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">
+          No bookings yet.
+          <a
+            href="/"
+            className="mt-3 inline-block underline text-neutral-900"
+          >
+            Book a meal
+          </a>
+        </div>
       ) : (
         <div className="mt-6 overflow-x-auto">
           <table className="block w-full border-collapse text-left text-sm sm:table">
@@ -189,7 +195,7 @@ export default async function BookingsPage({
                       <span className="mr-2 text-xs text-neutral-500 sm:hidden">
                         Dish
                       </span>
-                      {booking.offering.menuItem.name}
+                      {booking.offering.menuItem.name} <span className="ml-2 text-xs text-neutral-500">Pass: #{getBookingToken(booking.id)}</span>
                     </td>
                     <td className="block py-0.5 sm:table-cell sm:py-2 sm:pr-3">
                       <span className="mr-2 text-xs text-neutral-500 sm:hidden">
@@ -215,7 +221,11 @@ export default async function BookingsPage({
                             name="bookingId"
                             value={booking.id}
                           />
-                          <button type="submit" className="underline">
+                          <button
+                            type="submit"
+                            className="underline"
+                            aria-label={`Cancel ${booking.offering.menuItem.name} booking`}
+                          >
                             Cancel
                           </button>
                           <span className="mt-1 block text-xs text-neutral-500 sm:ml-2 sm:mt-0 sm:inline">
