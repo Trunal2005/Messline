@@ -38,6 +38,7 @@ model User {
   password   String
   role       Role        @default(STUDENT)
   createdAt  DateTime    @default(now())
+  corrections AttendanceCorrection[]
   bookings   Booking[]
   complaints Complaint[]
   reviews    Review[]
@@ -85,6 +86,8 @@ model Offering {
 }
 
 model Booking {
+  attendanceVersion Int @default(0)
+  corrections AttendanceCorrection[]
   id         String        @id @default(cuid())
   userId     String
   offeringId String
@@ -121,4 +124,22 @@ model Review {
   menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
 
   @@unique([userId, menuItemId])
+}
+
+// Append-only finalized-state corrections; no inventory or booking reopening.
+model AttendanceCorrection {
+  id String @id @default(cuid())
+  bookingId String
+  actorId String
+  requestId String
+  fromStatus BookingStatus
+  toStatus BookingStatus
+  fromVersion Int
+  toVersion Int
+  reason String @db.VarChar(500)
+  createdAt DateTime @default(now())
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([actorId, requestId])
+  @@index([bookingId, createdAt])
 }

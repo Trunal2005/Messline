@@ -17,6 +17,8 @@ function calendarDate(offsetDays: number) {
 }
 
 async function main() {
+  // AttendanceCorrection is append-only (row-level DELETE trigger); truncate before clearing bookings/users.
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "AttendanceCorrection" CASCADE`);
   await prisma.review.deleteMany();
   await prisma.complaint.deleteMany();
   await prisma.booking.deleteMany();

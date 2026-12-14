@@ -31,6 +31,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   </span>
                   {user.role === "STUDENT" && (
                     <>
+                      <Link href="/schedule" className="underline">
+                        Schedule
+                      </Link>
                       <Link href="/bookings" className="underline">
                         My bookings
                       </Link>
@@ -50,15 +53,23 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <Link href="/kitchen/bookings" className="underline">
                         Bookings
                       </Link>
+                      <Link href="/kitchen/reports" className="underline">
+                        Reports
+                      </Link>
                       <Link href="/kitchen/prep" className="underline">
                         Prep
                       </Link>
                     </>
                   )}
                   {user.role === "SECRETARY" && (
-                    <Link href="/secretary/complaints" className="underline">
-                      Complaints
-                    </Link>
+                    <>
+                      <Link href="/secretary/complaints" className="underline">
+                        Complaints
+                      </Link>
+                      <Link href="/kitchen/reports" className="underline">
+                        Reports
+                      </Link>
+                    </>
                   )}
                   <form action={signOut}>
                     <button type="submit" className="underline">

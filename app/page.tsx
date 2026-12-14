@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { bookPlatesAction } from "./actions";
 import { getISTServiceDate } from "@/lib/service-date";
+import { mealLabel, priceLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +21,6 @@ function dayLabel(d: Date) {
   });
 }
 
-function mealLabel(meal: string) {
-  return meal.charAt(0).toUpperCase() + meal.slice(1).toLowerCase();
-}
-
 function formatCutoff(d: Date) {
   return d.toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -33,12 +30,6 @@ function formatCutoff(d: Date) {
     minute: "2-digit",
     hour12: true,
   });
-}
-
-function priceLabel(included: boolean, priceRupees: number | null) {
-  if (included) return "included";
-  if (priceRupees == null) return "no price set";
-  return `₹${priceRupees}`;
 }
 
 type Rating = { average: number; count: number };
