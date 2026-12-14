@@ -1,5 +1,6 @@
 import { Meal } from "@prisma/client";
 import { prisma } from "./db";
+import { clampWeekOffset, getMondayOfWeek } from "./schedule";
 import { getISTServiceDate } from "./service-date";
 
 export type PlannerOffering = {
@@ -40,17 +41,11 @@ function formatIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-export function getMondayOfWeek(offsetWeeks: number = 0, now: Date = new Date()): Date {
-  const todayIst = getISTServiceDate(now);
-  const dayOfWeek = todayIst.getUTCDay();
-  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  return new Date(todayIst.getTime() + (diffToMonday + offsetWeeks * 7) * 86400000);
-}
-
 export async function getWeeklyPlannerData(offsetWeeks: number = 0) {
+  const clampedOffset = clampWeekOffset(offsetWeeks);
   const now = new Date();
   const todayIst = getISTServiceDate(now);
-  const monday = getMondayOfWeek(offsetWeeks, now);
+  const monday = getMondayOfWeek(clampedOffset, now);
   const sunday = new Date(monday.getTime() + 6 * 86400000);
 
   const startUtc = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate(), 0, 0, 0));
@@ -150,7 +145,7 @@ export async function getWeeklyPlannerData(offsetWeeks: number = 0) {
   }
 
   return {
-    weekOffset: offsetWeeks,
+    weekOffset: clampedOffset,
     startMonday: monday,
     endSunday: sunday,
     days,

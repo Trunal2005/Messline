@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { Meal, Role } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { mealLabel } from "@/lib/format";
+import { clampWeekOffset, MAX_WEEK_OFFSET, MIN_WEEK_OFFSET } from "@/lib/schedule";
 import { createService, parseCreateServiceFormData } from "@/lib/service";
 import {
   getWeeklyPlannerData,
@@ -17,8 +19,9 @@ export const metadata: Metadata = {
   title: "Weekly Planner | Messline",
 };
 
-function mealLabel(meal: Meal): string {
-  return meal.charAt(0).toUpperCase() + meal.slice(1).toLowerCase();
+function parseWeekOffset(raw: unknown): number {
+  const parsed = Number.parseInt(String(raw ?? "0"), 10);
+  return clampWeekOffset(Number.isNaN(parsed) ? 0 : parsed);
 }
 
 function formatCutoffTime(d: Date): string {
@@ -41,7 +44,7 @@ async function publishWeekAction(formData: FormData) {
 
   const rawIds = String(formData.get("serviceIds") ?? "");
   const serviceIds = rawIds.split(",").filter((id) => id.length > 0);
-  const weekOffset = String(formData.get("week") ?? "0");
+  const weekOffset = parseWeekOffset(formData.get("week"));
 
   if (serviceIds.length > 0) {
     await publishWeekServices(serviceIds);
@@ -60,7 +63,7 @@ async function quickCreateMealAction(formData: FormData) {
     redirect("/");
   }
 
-  const weekOffset = String(formData.get("week") ?? "0");
+  const weekOffset = parseWeekOffset(formData.get("week"));
   const activeMenuItems = await prisma.menuItem.findMany({
     where: { active: true },
     select: { id: true },
@@ -94,7 +97,7 @@ export default async function WeeklyPlannerPage({
   if (!user) redirect("/login");
   if (user.role !== Role.KITCHEN) redirect("/");
 
-  const weekOffset = parseInt(searchParams.week ?? "0", 10) || 0;
+  const weekOffset = parseWeekOffset(searchParams.week);
   const plannerData = await getWeeklyPlannerData(weekOffset);
 
   const startFormatted = plannerData.startMonday.toLocaleDateString("en-IN", {
@@ -134,12 +137,14 @@ export default async function WeeklyPlannerPage({
           )}
 
           <div className="flex items-center gap-2 text-sm">
-            <Link
-              href={`/kitchen/weekly?week=${weekOffset - 1}`}
-              className="rounded border border-neutral-300 px-3 py-1.5 font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              ← Previous
-            </Link>
+            {weekOffset > MIN_WEEK_OFFSET && (
+              <Link
+                href={`/kitchen/weekly?week=${weekOffset - 1}`}
+                className="rounded border border-neutral-300 px-3 py-1.5 font-medium text-neutral-700 hover:bg-neutral-50"
+              >
+                ← Previous
+              </Link>
+            )}
             {weekOffset !== 0 && (
               <Link
                 href="/kitchen/weekly"
@@ -148,12 +153,14 @@ export default async function WeeklyPlannerPage({
                 Current Week
               </Link>
             )}
-            <Link
-              href={`/kitchen/weekly?week=${weekOffset + 1}`}
-              className="rounded border border-neutral-300 px-3 py-1.5 font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              Next →
-            </Link>
+            {weekOffset < MAX_WEEK_OFFSET && (
+              <Link
+                href={`/kitchen/weekly?week=${weekOffset + 1}`}
+                className="rounded border border-neutral-300 px-3 py-1.5 font-medium text-neutral-700 hover:bg-neutral-50"
+              >
+                Next →
+              </Link>
+            )}
           </div>
         </div>
       </div>
