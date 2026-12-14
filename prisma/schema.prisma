@@ -32,17 +32,18 @@ enum ComplaintStatus {
 }
 
 model User {
-  id           String          @id @default(cuid())
+  id           String                 @id @default(cuid())
   name         String
-  email        String          @unique
+  email        String                 @unique
   password     String
-  role         Role            @default(STUDENT)
-  createdAt    DateTime        @default(now())
+  role         Role                   @default(STUDENT)
+  createdAt    DateTime               @default(now())
+  corrections  AttendanceCorrection[]
   bookings     Booking[]
   complaints   Complaint[]
   reviews      Review[]
-  absences     AbsenceRebate[] @relation("RebateStudent")
-  decisions    AbsenceRebate[] @relation("RebateApprover")
+  absences     AbsenceRebate[]        @relation("RebateStudent")
+  decisions    AbsenceRebate[]        @relation("RebateApprover")
   credits      RebateLedger[]
   rebateAudits RebateAudit[]
 }
@@ -89,16 +90,18 @@ model Offering {
 }
 
 model Booking {
-  id            String         @id @default(cuid())
-  userId        String
-  offeringId    String
-  count         Int            @default(1)
-  status        BookingStatus  @default(BOOKED)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  user          User           @relation(fields: [userId], references: [id])
-  offering      Offering       @relation(fields: [offeringId], references: [id])
-  rebateLedgers RebateLedger[]
+  id                String                 @id @default(cuid())
+  userId            String
+  offeringId        String
+  count             Int                    @default(1)
+  status            BookingStatus          @default(BOOKED)
+  attendanceVersion Int                    @default(0)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  user              User                   @relation(fields: [userId], references: [id])
+  offering          Offering               @relation(fields: [offeringId], references: [id])
+  corrections       AttendanceCorrection[]
+  rebateLedgers     RebateLedger[]
 }
 
 model Complaint {
@@ -198,4 +201,22 @@ model RebateAudit {
   actor        User          @relation(fields: [actorId], references: [id])
 
   @@unique([rebateId, sequence])
+}
+
+// Append-only finalized-state corrections; no inventory or booking reopening.
+model AttendanceCorrection {
+  id String @id @default(cuid())
+  bookingId String
+  actorId String
+  requestId String
+  fromStatus BookingStatus
+  toStatus BookingStatus
+  fromVersion Int
+  toVersion Int
+  reason String @db.VarChar(500)
+  createdAt DateTime @default(now())
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  @@unique([actorId, requestId])
+  @@index([bookingId, createdAt])
 }

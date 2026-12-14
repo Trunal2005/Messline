@@ -1,12 +1,14 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition, useRef } from "react";
+import { useId, useEffect, useMemo, useState, useTransition, useRef } from "react";
 import { BookingStatus } from "@prisma/client";
 import {
   markServedAction,
   markNoShowAction,
   reconcileServiceAction,
 } from "@/app/actions";
+
+import { AttendanceCorrectionForm, type CorrectionHistory } from "./attendance-correction";
 
 const STATUS_LABELS: Record<string, string> = {
   BOOKED: "Booked",
@@ -23,6 +25,8 @@ export type BookingRowData = {
   id: string;
   count: number;
   status: BookingStatus;
+  attendanceVersion?: number;
+  corrections?: CorrectionHistory[];
   userName: string;
   userEmail: string;
   dishName: string;
@@ -49,6 +53,7 @@ export function KitchenCounterVerification({
   defaultServiceId: string;
 }) {
   const [servicesData, setServicesData] = useState<ServiceGroupData[]>(initialServices);
+  useEffect(() => { setServicesData(initialServices); }, [initialServices]);
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
     () => defaultServiceId || (initialServices[0]?.id ?? "")
   );
@@ -136,7 +141,7 @@ export function KitchenCounterVerification({
               return {
                 ...s,
                 bookings: s.bookings.map((b) =>
-                  b.id === bookingId ? { ...b, status: BookingStatus.SERVED } : b
+                  b.id === bookingId ? { ...b, status: BookingStatus.SERVED, attendanceVersion: (b.attendanceVersion ?? 0) + 1 } : b
                 ),
               };
             })
@@ -172,7 +177,7 @@ export function KitchenCounterVerification({
               return {
                 ...s,
                 bookings: s.bookings.map((b) =>
-                  b.id === bookingId ? { ...b, status: BookingStatus.NO_SHOW } : b
+                  b.id === bookingId ? { ...b, status: BookingStatus.NO_SHOW, attendanceVersion: (b.attendanceVersion ?? 0) + 1 } : b
                 ),
               };
             })
@@ -209,7 +214,7 @@ export function KitchenCounterVerification({
                 ...s,
                 bookings: s.bookings.map((b) =>
                   b.status === BookingStatus.BOOKED
-                    ? { ...b, status: BookingStatus.NO_SHOW }
+                    ? { ...b, status: BookingStatus.NO_SHOW, attendanceVersion: (b.attendanceVersion ?? 0) + 1 }
                     : b
                 ),
               };
@@ -489,6 +494,7 @@ export function KitchenCounterVerification({
                             </span>
                           )
                         ) : (
+                          <div className="space-y-2">
                           <span className="text-xs font-medium text-neutral-400">
                             {isServed
                               ? "✓ Served"
@@ -496,6 +502,10 @@ export function KitchenCounterVerification({
                               ? "Marked No-Show"
                               : getStatusLabel(row.status)}
                           </span>
+                          {selectedService.canMarkAttendance && (row.status === BookingStatus.SERVED || row.status === BookingStatus.NO_SHOW) && row.attendanceVersion !== undefined && (
+                            <AttendanceCorrectionForm key={`${row.id}:${row.attendanceVersion}`} bookingId={row.id} status={row.status} version={row.attendanceVersion} history={row.corrections || []} />
+                          )}
+                          </div>
                         )}
                       </div>
                     </li>

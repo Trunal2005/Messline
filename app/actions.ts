@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { clearSession, getCurrentUser } from "@/lib/auth";
+import { CorrectionError } from "@/lib/attendance-corrections";
 import { bookPlates } from "@/lib/booking";
 import {
   AttendanceError,
+  correctAttendance,
   bulkMarkNoShow,
   markNoShow,
   markServed,
@@ -17,10 +19,40 @@ export async function signOut() {
   redirect("/");
 }
 
+function safeRedirectUrl(rawUrl: unknown, params: Record<string, string>): string {
+  const str = typeof rawUrl === "string" ? rawUrl.trim() : "/";
+  let basePath = "/";
+  const nextParams = new URLSearchParams();
+
+  if (str && !str.includes("\\") && str.startsWith("/") && !str.startsWith("//")) {
+    const qIdx = str.indexOf("?");
+    const path = qIdx === -1 ? str : str.slice(0, qIdx);
+    const queryString = qIdx === -1 ? "" : str.slice(qIdx + 1);
+
+    if (path === "/" || path === "/schedule") {
+      basePath = path;
+      if (path === "/schedule" && queryString) {
+        const rawWeek = new URLSearchParams(queryString).get("week");
+        if (rawWeek !== null && /^-?\d+$/.test(rawWeek)) {
+          const weekInt = Math.max(-12, Math.min(12, Number.parseInt(rawWeek, 10)));
+          nextParams.set("week", String(weekInt));
+        }
+      }
+    }
+  }
+
+  for (const [key, val] of Object.entries(params)) {
+    nextParams.set(key, val);
+  }
+  const query = nextParams.toString();
+  return query ? `${basePath}?${query}` : basePath;
+}
+
 export async function bookPlatesAction(formData: FormData) {
+  const rawReturnUrl = formData.get("returnUrl");
   const user = await getCurrentUser();
   if (!user || user.role !== Role.STUDENT) {
-    redirect("/?error=NOT_STUDENT");
+    redirect(safeRedirectUrl(rawReturnUrl, { error: "NOT_STUDENT" }));
   }
 
   const offeringId = String(formData.get("offeringId") ?? "");
@@ -29,12 +61,13 @@ export async function bookPlatesAction(formData: FormData) {
   const result = await bookPlates(user.id, offeringId, count);
 
   revalidatePath("/");
+  revalidatePath("/schedule");
 
   if (!result.ok) {
-    redirect(`/?error=${result.reason}`);
+    redirect(safeRedirectUrl(rawReturnUrl, { error: result.reason }));
   }
 
-  redirect("/?booked=1");
+  redirect(safeRedirectUrl(rawReturnUrl, { booked: "1" }));
 }
 
 export type AttendanceActionResult =
@@ -114,5 +147,18 @@ export async function reconcileServiceAction(
       return { ok: false, error: err.message };
     }
     return { ok: false, error: "Reconciliation failed. Please try again." };
+  }
+}
+
+export async function correctAttendanceAction(input: unknown): Promise<AttendanceActionResult> {
+  try {
+    await correctAttendance(input);
+    revalidatePath("/kitchen/bookings");
+    revalidatePath("/bookings");
+    revalidatePath("/kitchen/reports");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof AttendanceError || error instanceof CorrectionError) return { ok: false, error: error.message };
+    return { ok: false, error: "Correction failed. Refresh and review before retrying." };
   }
 }

@@ -112,50 +112,86 @@ export function resolvePrepService<T extends Pick<
   };
 }
 
+export function calculateOfferingWastageMetrics(
+  bookings: { count: number; status: BookingStatus }[],
+  rawQuantityTotal: number,
+  rawQuantityLeft: number,
+) {
+  const quantityTotal = validQuantity(rawQuantityTotal);
+  const quantityLeft = Math.min(
+    quantityTotal,
+    validQuantity(rawQuantityLeft),
+  );
+  let bookedCount = 0;
+  let servedCount = 0;
+  let noShowCount = 0;
+  let totalCancelledCount = 0;
+
+  for (const booking of bookings) {
+    const count = validQuantity(booking.count);
+    switch (booking.status) {
+      case BookingStatus.BOOKED:
+        bookedCount += count;
+        break;
+      case BookingStatus.SERVED:
+        servedCount += count;
+        break;
+      case BookingStatus.NO_SHOW:
+        noShowCount += count;
+        break;
+      case BookingStatus.CANCELLED:
+        totalCancelledCount += count;
+        break;
+    }
+  }
+
+  const finalCookCount = Math.max(
+    0,
+    Math.min(quantityTotal, quantityTotal - quantityLeft),
+  );
+  const cancelledAfterCutoffCount = Math.min(
+    totalCancelledCount,
+    Math.max(0, finalCookCount - (bookedCount + servedCount + noShowCount)),
+  );
+  const restockedCount = Math.max(
+    0,
+    totalCancelledCount - cancelledAfterCutoffCount,
+  );
+  const wastageCount = noShowCount + cancelledAfterCutoffCount;
+
+  return {
+    quantityTotal,
+    quantityLeft,
+    bookedCount,
+    servedCount,
+    noShowCount,
+    totalCancelledCount,
+    finalCookCount,
+    cancelledAfterCutoffCount,
+    restockedCount,
+    wastageCount,
+  };
+}
+
 export function calculatePrepReport(
   service: PrepService,
   now: Date,
 ): ServicePrepReport {
   const offerings = service.offerings.map((offering) => {
-    const quantityTotal = validQuantity(offering.quantityTotal);
-    const quantityLeft = Math.min(
+    const {
       quantityTotal,
-      validQuantity(offering.quantityLeft),
-    );
-    let bookedCount = 0;
-    let servedCount = 0;
-    let noShowCount = 0;
-    let totalCancelledCount = 0;
-
-    for (const booking of offering.bookings) {
-      const count = validQuantity(booking.count);
-      switch (booking.status) {
-        case BookingStatus.BOOKED:
-          bookedCount += count;
-          break;
-        case BookingStatus.SERVED:
-          servedCount += count;
-          break;
-        case BookingStatus.NO_SHOW:
-          noShowCount += count;
-          break;
-        case BookingStatus.CANCELLED:
-          totalCancelledCount += count;
-          break;
-      }
-    }
-
-    const finalCookCount = Math.max(
-      0,
-      Math.min(quantityTotal, quantityTotal - quantityLeft),
-    );
-    const cancelledAfterCutoffCount = Math.min(
+      quantityLeft,
+      bookedCount,
+      servedCount,
+      noShowCount,
       totalCancelledCount,
-      Math.max(0, finalCookCount - (bookedCount + servedCount + noShowCount)),
-    );
-    const restockedCount = Math.max(
-      0,
-      totalCancelledCount - cancelledAfterCutoffCount,
+      finalCookCount,
+      cancelledAfterCutoffCount,
+      restockedCount,
+    } = calculateOfferingWastageMetrics(
+      offering.bookings,
+      offering.quantityTotal,
+      offering.quantityLeft,
     );
 
     return {

@@ -1,7 +1,7 @@
-import { lockRebateStudent } from "./rebates";
 import { BookingStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "./db";
+import { lockRebateStudent } from "./rebates";
 
 const countSchema = z.number().int().positive();
 
