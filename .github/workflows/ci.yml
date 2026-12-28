@@ -25,6 +25,8 @@ jobs:
         run: npm run test:prep
       - name: Reports regression checks
         run: npm run test:reports
+      - name: Review moderation & quality checks
+        run: npm run test:reviews
       - run: npx prisma validate
       - run: npm run lint
       - name: Production build

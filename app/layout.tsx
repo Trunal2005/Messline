@@ -59,12 +59,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <Link href="/kitchen/prep" className="text-neutral-600 hover:text-neutral-900">
                         Prep
                       </Link>
+                      <Link href="/kitchen/quality" className="text-neutral-600 hover:text-neutral-900">
+                        Quality
+                      </Link>
                     </>
                   )}
                   {user.role === "SECRETARY" && (
                     <>
                       <Link href="/secretary/complaints" className="text-neutral-600 hover:text-neutral-900">
                         Complaints
+                      </Link>
+                      <Link href="/secretary/reviews" className="text-neutral-600 hover:text-neutral-900">
+                        Reviews
                       </Link>
                       <Link href="/kitchen/reports" className="text-neutral-600 hover:text-neutral-900">
                         Reports

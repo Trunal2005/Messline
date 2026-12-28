@@ -114,16 +114,22 @@ model Complaint {
 }
 
 model Review {
-  id         String   @id @default(cuid())
-  userId     String
-  menuItemId String
-  stars      Int
-  body       String?
-  createdAt  DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id])
-  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  id            String    @id @default(cuid())
+  userId        String
+  menuItemId    String
+  stars         Int
+  body          String?
+  verifiedDiner Boolean   @default(false)
+  hidden        Boolean   @default(false)
+  hiddenReason  String?   @db.VarChar(300)
+  hiddenById    String?
+  hiddenAt      DateTime?
+  createdAt     DateTime  @default(now())
+  user          User      @relation(fields: [userId], references: [id])
+  menuItem      MenuItem  @relation(fields: [menuItemId], references: [id])
 
   @@unique([userId, menuItemId])
+  @@index([menuItemId, createdAt])
 }
 
 // Append-only finalized-state corrections; no inventory or booking reopening.

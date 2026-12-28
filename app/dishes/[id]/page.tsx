@@ -2,9 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import {
+  REVIEW_PAGE_SIZE,
+  clampReviewPage,
+  getReviewOrderBy,
+  isVerifiedDiner,
+  parseReviewSort,
+  reviewSubmissionSchema,
+} from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
 
@@ -29,28 +36,6 @@ function formatDate(d: Date) {
   });
 }
 
-const rateSchema = z.object({
-  dishId: z.string().min(1),
-  stars: z.preprocess((val) => {
-    if (typeof val === "string") {
-      const trimmed = val.trim();
-      if (/^-?\d+$/.test(trimmed)) {
-        return parseInt(trimmed, 10);
-      }
-    }
-    return val;
-  }, z.number().int().min(1).max(5)),
-  body: z
-    .string()
-    .max(500, "Review comment cannot exceed 500 characters.")
-    .optional()
-    .transform((val) => {
-      if (!val) return null;
-      const trimmed = val.trim();
-      return trimmed.length > 0 ? trimmed : null;
-    }),
-});
-
 async function rateDish(formData: FormData) {
   "use server";
 
@@ -59,7 +44,7 @@ async function rateDish(formData: FormData) {
     throw new Error("Unauthorized: Only signed-in students can rate dishes.");
   }
 
-  const parsed = rateSchema.safeParse({
+  const parsed = reviewSubmissionSchema.safeParse({
     dishId: formData.get("dishId"),
     stars: formData.get("stars"),
     body: formData.get("body") ?? undefined,
@@ -78,6 +63,8 @@ async function rateDish(formData: FormData) {
     notFound();
   }
 
+  const verifiedDiner = await isVerifiedDiner(currentUser.id, currentDish.id);
+
   await prisma.review.upsert({
     where: {
       userId_menuItemId: {
@@ -88,17 +75,20 @@ async function rateDish(formData: FormData) {
     update: {
       stars: parsed.data.stars,
       body: parsed.data.body,
+      verifiedDiner,
     },
     create: {
       userId: currentUser.id,
       menuItemId: currentDish.id,
       stars: parsed.data.stars,
       body: parsed.data.body,
+      verifiedDiner,
     },
   });
 
   revalidatePath(`/dishes/${currentDish.id}`);
   revalidatePath("/");
+  revalidatePath("/kitchen/quality");
   redirect(`/dishes/${currentDish.id}?saved=1`);
 }
 
@@ -126,7 +116,7 @@ export default async function DishPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { saved?: string };
+  searchParams?: { saved?: string; sort?: string; page?: string };
 }) {
   const dish = await prisma.menuItem.findUnique({
     where: { id: params.id },
@@ -136,8 +126,10 @@ export default async function DishPage({
     notFound();
   }
 
+  const sort = parseReviewSort(searchParams?.sort);
+
   const ratingAgg = await prisma.review.aggregate({
-    where: { menuItemId: dish.id },
+    where: { menuItemId: dish.id, hidden: false },
     _avg: { stars: true },
     _count: { stars: true },
   });
@@ -149,6 +141,7 @@ export default async function DishPage({
 
   const user = await getCurrentUser();
   const isStudent = user?.role === "STUDENT";
+  const canSeeHidden = user?.role === "SECRETARY";
 
   const existingReview = isStudent
     ? await prisma.review.findUnique({
@@ -161,16 +154,32 @@ export default async function DishPage({
       })
     : null;
 
+  const verifiedForCurrentStudent = isStudent
+    ? await isVerifiedDiner(user.id, dish.id)
+    : false;
+
+  const reviewWhere = canSeeHidden
+    ? { menuItemId: dish.id }
+    : { menuItemId: dish.id, hidden: false };
+  const totalReviews = await prisma.review.count({ where: reviewWhere });
+  const totalPages = Math.max(1, Math.ceil(totalReviews / REVIEW_PAGE_SIZE));
+  const currentPage = clampReviewPage(searchParams?.page, totalPages);
+
   const reviews = await prisma.review.findMany({
-    where: { menuItemId: dish.id },
+    where: reviewWhere,
     select: {
       id: true,
       stars: true,
       body: true,
+      verifiedDiner: true,
+      hidden: true,
+      hiddenReason: true,
       createdAt: true,
       user: { select: { name: true } },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: getReviewOrderBy(sort),
+    skip: (currentPage - 1) * REVIEW_PAGE_SIZE,
+    take: REVIEW_PAGE_SIZE,
   });
 
   return (
@@ -218,6 +227,11 @@ export default async function DishPage({
           className="mt-8 border-t border-neutral-200 pt-6"
         >
           <input type="hidden" name="dishId" value={dish.id} />
+          {!verifiedForCurrentStudent && (
+            <p className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              You have not been marked as served for this dish yet. Your review will not carry the Verified diner badge.
+            </p>
+          )}
           <fieldset>
             <legend className="text-sm font-medium text-neutral-900">
               Rate this dish
@@ -273,17 +287,52 @@ export default async function DishPage({
       )}
 
       <section className="mt-10 border-t border-neutral-200 pt-6">
-        <h2 className="text-lg font-semibold text-neutral-900">Reviews</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-neutral-900">
+            Reviews ({totalReviews})
+          </h2>
+          <div className="flex items-center gap-2 text-xs">
+            {(["newest", "highest", "lowest"] as const).map((option) => (
+              <Link
+                key={option}
+                href={`/dishes/${dish.id}?sort=${option}&page=1`}
+                className={`rounded-full border px-2.5 py-1 ${
+                  sort === option
+                    ? "border-neutral-900 bg-neutral-900 text-white"
+                    : "border-neutral-300 text-neutral-700 hover:bg-neutral-50"
+                }`}
+              >
+                {option === "newest"
+                  ? "Newest"
+                  : option === "highest"
+                    ? "Highest rated"
+                    : "Lowest rated"}
+              </Link>
+            ))}
+          </div>
+        </div>
         {reviews.length === 0 ? (
           <p className="mt-3 text-sm text-neutral-500">No reviews yet.</p>
         ) : (
           <ul className="mt-4 divide-y divide-neutral-200">
             {reviews.map((rev) => (
               <li key={rev.id} className="py-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium text-neutral-900">
-                    {rev.user.name}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-neutral-900">
+                      {rev.user.name}
+                    </span>
+                    {rev.verifiedDiner && (
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+                        Verified diner
+                      </span>
+                    )}
+                    {rev.hidden && canSeeHidden && (
+                      <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-700">
+                        Hidden: {rev.hiddenReason ?? "moderated"}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-neutral-500">
                     {formatDate(rev.createdAt)}
                   </span>
@@ -291,14 +340,39 @@ export default async function DishPage({
                 <div className="mt-1 text-sm text-neutral-700">
                   <span className="font-medium">{rev.stars} / 5 stars</span>
                 </div>
-                {rev.body && (
-                  <p className="mt-2 text-sm text-neutral-700 whitespace-pre-wrap">
+                {rev.body && (!rev.hidden || canSeeHidden) && (
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-700">
                     {rev.body}
                   </p>
                 )}
               </li>
             ))}
           </ul>
+        )}
+        {totalPages > 1 && (
+          <div className="mt-6 flex items-center justify-between border-t border-neutral-200 pt-4 text-sm">
+            <span className="text-neutral-600">
+              Page {currentPage} of {totalPages}
+            </span>
+            <div className="flex gap-2">
+              {currentPage > 1 && (
+                <Link
+                  href={`/dishes/${dish.id}?sort=${sort}&page=${currentPage - 1}`}
+                  className="rounded border border-neutral-300 px-3 py-1 hover:bg-neutral-50"
+                >
+                  Previous
+                </Link>
+              )}
+              {currentPage < totalPages && (
+                <Link
+                  href={`/dishes/${dish.id}?sort=${sort}&page=${currentPage + 1}`}
+                  className="rounded border border-neutral-300 px-3 py-1 hover:bg-neutral-50"
+                >
+                  Next
+                </Link>
+              )}
+            </div>
+          </div>
         )}
       </section>
     </main>
