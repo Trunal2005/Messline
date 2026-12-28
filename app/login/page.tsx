@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { compare } from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSession, getCurrentUser } from "@/lib/auth";
+import { logger } from "@/lib/logger";
+import { checkLoginRateLimit } from "@/lib/rate-limit";
 
 export const metadata: Metadata = {
   title: "Sign in | Messline",
@@ -24,11 +27,28 @@ async function login(formData: FormData) {
   });
   if (!parsed.success) redirect("/login?error=1");
 
+  const headerStore = headers();
+  const forwardedFor = headerStore.get("x-forwarded-for");
+  const clientIp = forwardedFor ? forwardedFor.split(",")[0].trim() : "unknown";
+  const rateLimit = checkLoginRateLimit(parsed.data.email, clientIp);
+  if (!rateLimit.allowed) {
+    logger.warn("auth.login_rate_limited", {
+      meta: { retryAfterSeconds: rateLimit.retryAfterSeconds },
+    });
+    redirect("/login?error=rate_limited");
+  }
+
   const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   const passwordOk = user ? await compare(parsed.data.password, user.password) : false;
   // Same redirect for an unknown email and a wrong password.
-  if (!user || !passwordOk) redirect("/login?error=1");
+  if (!user || !passwordOk) {
+    logger.warn("auth.login_failed", {
+      meta: { reason: user ? "invalid_password" : "unknown_email" },
+    });
+    redirect("/login?error=1");
+  }
 
+  logger.info("auth.login_succeeded", { userId: user.id, role: user.role });
   createSession(user.id);
   redirect("/");
 }
@@ -50,7 +70,9 @@ export default async function LoginPage({
 
         {searchParams.error ? (
           <p id={errorId} role="alert" className="mt-4 text-sm text-red-700">
-            Wrong email or password.
+            {searchParams.error === "rate_limited"
+              ? "Too many sign-in attempts. Please wait a few minutes and try again."
+              : "Wrong email or password."}
           </p>
         ) : null}
 

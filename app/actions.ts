@@ -6,6 +6,8 @@ import { Role } from "@prisma/client";
 import { clearSession, getCurrentUser } from "@/lib/auth";
 import { CorrectionError } from "@/lib/attendance-corrections";
 import { bookPlates } from "@/lib/booking";
+import { logger } from "@/lib/logger";
+import { checkBookingRateLimit } from "@/lib/rate-limit";
 import {
   AttendanceError,
   correctAttendance,
@@ -58,15 +60,30 @@ export async function bookPlatesAction(formData: FormData) {
   const offeringId = String(formData.get("offeringId") ?? "");
   const count = Number(formData.get("count"));
 
+  const rateLimit = checkBookingRateLimit(user.id);
+  if (!rateLimit.allowed) {
+    redirect(safeRedirectUrl(rawReturnUrl, { error: "RATE_LIMITED" }));
+  }
+
   const result = await bookPlates(user.id, offeringId, count);
 
   revalidatePath("/");
   revalidatePath("/schedule");
 
   if (!result.ok) {
+    logger.warn("booking.failed", {
+      userId: user.id,
+      role: user.role,
+      meta: { offeringId, reason: result.reason },
+    });
     redirect(safeRedirectUrl(rawReturnUrl, { error: result.reason }));
   }
 
+  logger.info("booking.succeeded", {
+    userId: user.id,
+    role: user.role,
+    meta: { offeringId, count },
+  });
   redirect(safeRedirectUrl(rawReturnUrl, { booked: "1" }));
 }
 
