@@ -40,6 +40,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <Link href="/bookings" className="text-neutral-600 hover:text-neutral-900">
                         My bookings
                       </Link>
+                      <Link href="/billing" className="text-neutral-600 hover:text-neutral-900">
+                        Billing
+                      </Link>
                       <Link href="/complaints" className="text-neutral-600 hover:text-neutral-900">
                         Complaints
                       </Link>
@@ -65,6 +68,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <>
                       <Link href="/secretary/complaints" className="text-neutral-600 hover:text-neutral-900">
                         Complaints
+                      </Link>
+                      <Link href="/secretary/billing" className="text-neutral-600 hover:text-neutral-900">
+                        Billing
                       </Link>
                       <Link href="/kitchen/reports" className="text-neutral-600 hover:text-neutral-900">
                         Reports

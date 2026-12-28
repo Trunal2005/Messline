@@ -38,7 +38,10 @@ export async function bookPlates(
       //    and the cutoff must not have passed.
       const offering = await tx.offering.findUnique({
         where: { id: offeringId },
-        select: { service: { select: { published: true, cutoffAt: true } } },
+        select: {
+          service: { select: { published: true, cutoffAt: true } },
+          menuItem: { select: { name: true, included: true, priceRupees: true } },
+        },
       });
       if (!offering) throw new BookingError("NOT_FOUND");
       if (!offering.service.published) throw new BookingError("NOT_PUBLISHED");
@@ -66,9 +69,19 @@ export async function bookPlates(
       });
       if (existing) throw new BookingError("ALREADY_BOOKED");
 
-      // 4. Create the booking.
+      // 4. Create the booking with immutable dish/price snapshots.
       return tx.booking.create({
-        data: { userId, offeringId, count: plates, status: "BOOKED" },
+        data: {
+          userId,
+          offeringId,
+          count: plates,
+          status: "BOOKED",
+          dishNameSnapshot: offering.menuItem.name,
+          includedSnapshot: offering.menuItem.included,
+          unitPriceRupeesSnapshot: offering.menuItem.included
+            ? null
+            : offering.menuItem.priceRupees,
+        },
         select: { id: true },
       });
     });
@@ -149,6 +162,8 @@ export async function cancelBooking(
       );
     }
 
+    const beforeCutoff = new Date() < booking.offering.service.cutoffAt;
+
     // The status check sits in the WHERE clause, so if two cancels for the
     // same booking run at the same time, only one of them updates a row and
     // the plates are never given back twice.
@@ -158,7 +173,10 @@ export async function cancelBooking(
         userId: parsed.data.userId,
         status: BookingStatus.BOOKED,
       },
-      data: { status: BookingStatus.CANCELLED },
+      data: {
+        status: BookingStatus.CANCELLED,
+        cancelledRestocked: beforeCutoff,
+      },
     });
 
     if (updated.count === 0) {
@@ -167,8 +185,6 @@ export async function cancelBooking(
         "Only a booking that is still BOOKED can be cancelled.",
       );
     }
-
-    const beforeCutoff = new Date() < booking.offering.service.cutoffAt;
 
     if (beforeCutoff) {
       // LEAST keeps quantityLeft from going past quantityTotal.
