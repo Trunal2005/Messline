@@ -132,8 +132,8 @@ export function calculateRevenueMetrics(
 export function escapeCSVField(value: string | number | boolean | null | undefined): string {
   if (value === null || value === undefined) return "";
   const raw = String(value);
-  // Neutralize spreadsheet formula injection (CSV injection)
-  const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  // Neutralize spreadsheet formula injection (CSV injection), including leading whitespace
+  const str = /^[=+\-@\t\r]/.test(raw) || /^\s+[=+\-@]/.test(raw) ? `'${raw}` : raw;
   if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
     return `"${str.replace(/"/g, '""')}"`;
   }
