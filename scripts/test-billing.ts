@@ -81,7 +81,7 @@ function testStatementSummaryAndCsvNeutralization() {
     makeRecord({ id: "b2", status: BookingStatus.NO_SHOW, count: 1, unitPriceRupeesSnapshot: 50 }),
     makeRecord({ id: "b3", status: BookingStatus.CANCELLED, cancelledRestocked: true, count: 1, unitPriceRupeesSnapshot: 80 }),
     makeRecord({ id: "b4", status: BookingStatus.CANCELLED, cancelledRestocked: false, count: 1, unitPriceRupeesSnapshot: 40 }),
-    makeRecord({ id: "b5", status: BookingStatus.BOOKED, count: 1, unitPriceRupeesSnapshot: 70, dishNameSnapshot: "=SUM(A1:A2)" }),
+    makeRecord({ id: "b5", status: BookingStatus.BOOKED, count: 1, unitPriceRupeesSnapshot: 70, dishNameSnapshot: "  =SUM(A1:A2)" }),
     makeRecord({ id: "b6", includedSnapshot: true, unitPriceRupeesSnapshot: null }),
   ];
 
@@ -96,8 +96,8 @@ function testStatementSummaryAndCsvNeutralization() {
   assert.equal(statement.pendingCount, 1);
 
   const csv = formatStudentBillingCsv(statement);
-  // Formula prefix must be neutralized by lib/reports.ts escapeCSVField
-  assert.ok(csv.includes("'=SUM(A1:A2)"), `Expected neutralized CSV formula, got:\n${csv}`);
+  // Formula prefix (even after leading whitespace) must be neutralized by lib/reports.ts escapeCSVField
+  assert.ok(csv.includes("'  =SUM(A1:A2)"), `Expected neutralized CSV formula, got:\n${csv}`);
 
   const secretary = buildSecretaryMonthlyBillingSummary(range, records);
   assert.equal(secretary.rows.length, 1);
