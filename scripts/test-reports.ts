@@ -97,6 +97,8 @@ assert.equal(escapeCSVField("=cmd|'/C calc'!A0"), "'=cmd|'/C calc'!A0");
 assert.equal(escapeCSVField("+1+1"), "'+1+1");
 assert.equal(escapeCSVField("-100"), "'-100");
 assert.equal(escapeCSVField("@SUM(A1:A2)"), "'@SUM(A1:A2)");
+assert.equal(escapeCSVField(" =SUM(A1:A2)"), "' =SUM(A1:A2)");
+assert.equal(escapeCSVField("  +1+1"), "'  +1+1");
 
 const fallback = new Date(Date.UTC(2026, 3, 1));
 assert.equal(parseReportDate("2026-04-15", fallback).toISOString(), "2026-04-15T00:00:00.000Z");
