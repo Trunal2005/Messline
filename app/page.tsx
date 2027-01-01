@@ -48,6 +48,7 @@ const bookingMessages: Record<string, string> = {
   NOT_FOUND: "Offering not found.",
   NOT_PUBLISHED: "Booking closed.",
   NOT_STUDENT: "Only students can book.",
+  RATE_LIMITED: "Too many booking attempts. Please wait a minute and try again.",
 };
 
 export default async function Home({

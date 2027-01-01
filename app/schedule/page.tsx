@@ -25,6 +25,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   CUTOFF_PASSED: "Booking is closed for this meal. The cutoff time has passed.",
   ALREADY_BOOKED: "You already have a booking for this dish.",
   SOLD_OUT: "This dish is sold out.",
+  RATE_LIMITED: "Too many booking attempts. Please wait a minute and try again.",
 };
 
 export default async function SchedulePage({
