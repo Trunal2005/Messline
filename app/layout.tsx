@@ -50,6 +50,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <Link href="/kitchen" className="text-neutral-600 hover:text-neutral-900">
                         Kitchen
                       </Link>
+                      <Link href="/kitchen/weekly" className="text-neutral-600 hover:text-neutral-900">
+                        Weekly
+                      </Link>
                       <Link href="/kitchen/bookings" className="text-neutral-600 hover:text-neutral-900">
                         Bookings
                       </Link>
