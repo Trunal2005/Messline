@@ -110,7 +110,10 @@ export default async function Home({
     // The database does the averaging, so no review rows are loaded.
     const grouped = await prisma.review.groupBy({
       by: ["menuItemId"],
-      where: { menuItemId: { in: rows.map((row) => row.menuItemId) } },
+      where: {
+        hidden: false,
+        menuItemId: { in: rows.map((row) => row.menuItemId) },
+      },
       _avg: { stars: true },
       _count: { stars: true },
     });

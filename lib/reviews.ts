@@ -93,7 +93,7 @@ export async function isVerifiedDiner(userId: string, menuItemId: string): Promi
 }
 
 export type ModerationResult =
-  | { ok: true }
+  | { ok: true; menuItemId: string }
   | { ok: false; error: string };
 
 export async function moderateReview(
@@ -111,7 +111,7 @@ export async function moderateReview(
 
   const existing = await prisma.review.findUnique({
     where: { id: parsed.data.reviewId },
-    select: { id: true },
+    select: { id: true, menuItemId: true },
   });
   if (!existing) {
     return { ok: false, error: "Review not found." };
@@ -134,7 +134,7 @@ export async function moderateReview(
         },
   });
 
-  return { ok: true };
+  return { ok: true, menuItemId: existing.menuItemId };
 }
 
 export type QualityReviewInput = {

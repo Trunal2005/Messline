@@ -29,6 +29,8 @@ async function moderateAction(formData: FormData) {
 
   revalidatePath("/secretary/reviews");
   revalidatePath("/kitchen/quality");
+  revalidatePath(`/dishes/${result.menuItemId}`);
+  revalidatePath("/");
   redirect("/secretary/reviews?saved=1");
 }
 

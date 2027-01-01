@@ -232,6 +232,12 @@ export default async function DishPage({
               You have not been marked as served for this dish yet. Your review will not carry the Verified diner badge.
             </p>
           )}
+          {existingReview?.hidden && (
+            <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              Your previous review was hidden by a moderator
+              {existingReview.hiddenReason ? `: ${existingReview.hiddenReason}` : "."}
+            </p>
+          )}
           <fieldset>
             <legend className="text-sm font-medium text-neutral-900">
               Rate this dish
