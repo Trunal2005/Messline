@@ -11,6 +11,11 @@ import {
   isTodayOrPastServiceDate,
   resolvePrepService,
 } from "@/lib/prep";
+import {
+  calculateExpectedPlates,
+  calculateHistoricalNoShowRate,
+  getPrepForecastHistoryStartDate,
+} from "@/lib/prep-forecast";
 import { getCurrentUser } from "@/lib/auth";
 import PrintButton from "./PrintButton";
 
@@ -94,6 +99,25 @@ export default async function KitchenPrepPage({
   const selectedService = selection.service;
   const report = selectedService
     ? calculatePrepReport(selectedService, now)
+    : null;
+  const forecastHistory = selectedService
+    ? await prisma.service.findMany({
+        where: {
+          published: true,
+          serviceDate: {
+            gte: getPrepForecastHistoryStartDate(selectedService.serviceDate),
+            lt: selectedService.serviceDate,
+          },
+        },
+        include: serviceInclude,
+      })
+    : [];
+  const historicalNoShowRate = selectedService
+    ? calculateHistoricalNoShowRate(
+        forecastHistory,
+        selectedService.meal,
+        selectedService.serviceDate,
+      )
     : null;
   const isHistorical = selectedService
     ? isPastServiceDate(selectedService.serviceDate, now)
@@ -259,6 +283,9 @@ export default async function KitchenPrepPage({
                       <th scope="col" className="p-3">Planned Capacity</th>
                       <th scope="col" className="p-3">Final Cook Count</th>
                       <th scope="col" className="p-3">Unresolved Booked</th>
+                      <th scope="col" className="p-3">
+                        Expected Plates (No-Show Adjusted)
+                      </th>
                       <th scope="col" className="p-3">Plates Restocked</th>
                       <th scope="col" className="p-3">
                         {getUnbookedStockLabel(report.isCutoffPassed)}
@@ -299,6 +326,12 @@ export default async function KitchenPrepPage({
                           {offering.bookedCount}
                         </td>
                         <td className="p-3 text-lg tabular-nums">
+                          {calculateExpectedPlates(
+                            offering.bookedCount,
+                            historicalNoShowRate,
+                          )}
+                        </td>
+                        <td className="p-3 text-lg tabular-nums">
                           {offering.restockedCount}
                         </td>
                         <td className="p-3 text-lg tabular-nums">
@@ -322,6 +355,17 @@ export default async function KitchenPrepPage({
                       <td className="p-3 tabular-nums">
                         {report.unresolvedBookedCount}
                       </td>
+                      <td className="p-3 text-lg tabular-nums">
+                        {report.offerings.reduce(
+                          (total, offering) =>
+                            total +
+                            calculateExpectedPlates(
+                              offering.bookedCount,
+                              historicalNoShowRate,
+                            ),
+                          0,
+                        )}
+                      </td>
                       <td className="p-3 tabular-nums">{totalRestocked}</td>
                       <td className="p-3 tabular-nums">{totalUnbooked}</td>
                       <td className="p-3 tabular-nums">
@@ -334,6 +378,11 @@ export default async function KitchenPrepPage({
                 </table>
               </div>
             )}
+            <p className="mt-2 text-xs text-neutral-600">
+              Expected plates use the same meal and weekday’s completed services
+              from the prior 90 days; with no resolved history, they match the
+              current booked count.
+            </p>
           </section>
 
           {isReconciliationEligible ? (
