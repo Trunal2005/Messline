@@ -97,7 +97,11 @@ export const createServiceSchema = z.object({
   cutoffAt: cutoffSchema,
   offerings: z
     .array(offeringItemSchema)
-    .min(1, "At least one dish must have a count"),
+    .min(1, "At least one dish must have a count")
+    .refine(
+      (items) => new Set(items.map((item) => item.menuItemId)).size === items.length,
+      { message: "Duplicate dishes are not allowed in a service" }
+    ),
 });
 
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
